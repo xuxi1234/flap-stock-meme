@@ -4,6 +4,7 @@ import {keccak256,decodeFunctionData} from 'viem';
 import * as c from './stock1222-core.mjs';
 import {executionAllowed,confirmedBlocks,main} from './stock1222-run.mjs';
 import {compact,hydrate,openGitHubStore} from './stock1222-store.mjs';
+import {limitedFetch} from './stock1222-backoff.mjs';
 test('exact CSV: two files 151+320 rows, one duplicate; 470 addresses and five batches',()=>{
  assert.equal(c.addresses.length,470);assert.equal(c.plan.length,5);assert.equal(c.plan[4].length,70);
  assert.equal(new Set(c.plan.flat()).size,470);assert.equal(c.TOTAL,470n*10n**17n);
@@ -67,4 +68,27 @@ test('every batch calldata uses the pinned stock token and exactly 0.1 per recip
 });
 test('push event cannot invoke executable runner even with execute flag',async()=>{
  await assert.rejects(main({STOCK1222_EXECUTE:'true',GITHUB_EVENT_NAME:'push'}),/手动确认/);
+});
+
+test('HTTP and JSON-RPC 429 read responses back off; retry count is bounded',async()=>{
+ let calls=0;const waits=[];
+ const fetcher=async()=>{calls++;return new Response(JSON.stringify(calls<3?{error:{code:429}}:{result:'0x38'}),{status:calls===1?429:200});};
+ const f=limitedFetch({fetcher,wait:async ms=>waits.push(ms),spacing:0,now:()=>100});
+ const r=await f('https://example.invalid',{body:JSON.stringify({method:'eth_chainId'})});
+ assert.equal((await r.json()).result,'0x38');assert.equal(calls,3);assert.ok(waits.includes(2000));assert.ok(waits.includes(4000));
+ let failures=0;
+ const bounded=limitedFetch({fetcher:async()=>{failures++;return new Response('{}',{status:429})},wait:async()=>{},spacing:0,attempts:4});
+ assert.equal((await bounded('x',{body:'{"method":"eth_call"}'})).status,429);assert.equal(failures,4);
+});
+test('rate-limit helper never retries transaction broadcasting or payment/quota errors',async()=>{
+ let calls=0;
+ const f=limitedFetch({fetcher:async()=>{calls++;return new Response('{}',{status:429})},wait:async()=>{},spacing:0});
+ await f('x',{body:'{"method":"eth_sendRawTransaction"}'});assert.equal(calls,1);
+ const quota=limitedFetch({fetcher:async()=>{calls++;return new Response(JSON.stringify({error:{code:429,message:'monthly quota exhausted'}}))},wait:async()=>{},spacing:0});
+ await quota('x',{body:'{"method":"eth_call"}'});assert.equal(calls,2);
+});
+test('RPC error diagnostics never include credential-bearing error messages',async()=>{
+ const {guarded}=await import('./stock1222-run.mjs');
+ const err=Object.assign(new Error('https://secret.invalid/private-key'),{code:429});
+ await assert.rejects(guarded('付费RPC读取',async()=>{throw err}),e=>!e.message.includes('private-key')&&!e.message.includes('secret.invalid')&&e.message.includes('429'));
 });
