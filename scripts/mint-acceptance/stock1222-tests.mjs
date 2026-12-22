@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {keccak256,decodeFunctionData} from 'viem';
 import * as c from './stock1222-core.mjs';
-import {executionAllowed,confirmedBlocks,main} from './stock1222-run.mjs';
+import {executionAllowed,confirmedBlocks,waitConfirmedReceipts,main} from './stock1222-run.mjs';
 import {compact,hydrate,openGitHubStore} from './stock1222-store.mjs';
 import {limitedFetch} from './stock1222-backoff.mjs';
 test('exact CSV: two files 151+320 rows, one duplicate; 470 addresses and five batches',()=>{
@@ -100,4 +100,41 @@ test('two independent public BSC endpoints require no paid RPC secret',async()=>
  const fs=await import('node:fs');
  const source=fs.readFileSync(new URL('./stock1222-run.mjs',import.meta.url),'utf8');
  assert.ok(!source.includes('FLAP_BSC_RPC_URL'));assert.ok(!source.includes('alchemy.com'));
+});
+
+test('receipt polling survives transient node errors and propagation lag without broadcasting',async()=>{
+ const hash='0x123',r={transactionHash:hash,blockHash:'0xabc',blockNumber:'0x64',status:'0x1',gasUsed:'0x1',effectiveGasPrice:'0x1',logs:[]};
+ let time=0;const calls=[0,0],methods=[];
+ const clients=[0,1].map(i=>({
+  request:async({method})=>{methods.push(method);calls[i]++;if(i===0&&calls[i]===1)throw Error('temporary outage');if(i===1&&calls[i]===2)return null;return structuredClone(r);},
+  getBlock:async()=>({hash:'0xabc',timestamp:100n}),
+  getBlockNumber:async()=>111n
+ }));
+ const receipts=await waitConfirmedReceipts(clients,hash,{pause:async ms=>{time+=ms},now:()=>time,timeout:30000});
+ assert.equal(receipts.length,2);assert.ok(time>=6000);assert.ok(methods.every(m=>m==='eth_getTransactionReceipt'));
+});
+test('conflicting receipts and reorganized block hashes stop recovery',async()=>{
+ const r={transactionHash:'0x123',blockHash:'0xabc',blockNumber:'0x64',status:'0x1',gasUsed:'0x1',effectiveGasPrice:'0x1',logs:[]};
+ const bad=[0,1].map(i=>({request:async()=>({...r,status:i?'0x0':'0x1'})}));
+ await assert.rejects(waitConfirmedReceipts(bad,'0x123'),/双节点回执不一致/);
+ const reorg=[0,1].map(()=>({getBlock:async()=>({hash:'0xchanged',timestamp:100n}),getBlockNumber:async()=>111n}));
+ await assert.rejects(confirmedBlocks(reorg,r),/交易区块不一致/);
+});
+test('unavailable receipts time out safely without treating a sent batch as new',async()=>{
+ let time=0,calls=0;
+ const clients=[0,1].map(()=>({request:async()=>{calls++;return null;}}));
+ await assert.rejects(waitConfirmedReceipts(clients,'0x123',{pause:async ms=>{time+=ms},now:()=>time,timeout:6000}),/禁止重复发放/);
+ assert.equal(time,6000);assert.equal(calls,6);
+});
+test('temporary block lookup failures are retried without relaxing twelve confirmations',async()=>{
+ let time=0,reads=0;
+ const clients=[0,1].map(()=>({getBlock:async()=>{if(reads++<1)throw Error('not available yet');return {hash:'0xabc',timestamp:100n}},getBlockNumber:async()=>111n}));
+ const blocks=await confirmedBlocks(clients,{blockNumber:'0x64',blockHash:'0xabc'},{pause:async ms=>{time+=ms},now:()=>time,timeout:30000});
+ assert.equal(blocks.length,2);assert.equal(time,3000);
+});
+
+test('recovering three successful batches resumes at batch four with only 170 recipients left',()=>{
+ const j={...c.fresh(),entries:[0,1,2].map(batch=>({kind:'send',batch,settled:true,success:true}))};
+ assert.deepEqual(c.next(j,17n*10n**18n),{kind:'send',batch:3});
+ assert.deepEqual(c.plan.slice(3).map(b=>b.length),[100,70]);
 });

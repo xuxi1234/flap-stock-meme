@@ -16,13 +16,13 @@ export async function guarded(label,fn){
    const status=Number(cur.status)||0,code=Number(cur.code)||0;
    chain.push(kind+(status?':HTTP'+status:'')+(code?':code'+code:''));
   }
-  throw new Stop(label+'失败（'+chain.join(' > ')+'）；没有广播新交易。');
+  throw new Stop(label+'失败（'+chain.join(' > ')+'）；停止继续操作，已有交易哈希与检查点保留。');
  }
 }
 async function retry(fn){for(let i=0;i<3;i++){try{return await fn();}catch(e){if(e instanceof Stop||i===2)throw e;await sleep(1500);}}}
 const groups=async(items,fn)=>{const out=[];for(let i=0;i<items.length;i+=4)out.push(...await Promise.all(items.slice(i,i+4).map(fn)));return out;};
 const read=(c,f,args=[])=>c.readContract({address:TOKEN,abi:erc20,functionName:f,args});
-export const PUBLIC_RPCS=Object.freeze(['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com']);
+export const PUBLIC_RPCS=Object.freeze(['https://bsc-dataseed.bnbchain.org','https://bsc-dataseed1.defibit.io']);
 export const createRpcClients=()=>PUBLIC_RPCS.map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:0,fetchFn:limitedFetch({onLimit:({attempt,delay})=>console.log('公共RPC限流退避：第'+attempt+'次，等待'+delay+'毫秒。')})})}));
 export async function inspect(clients){
  const states=await Promise.all(clients.map(async(c,index)=>guarded(index===0?'主公共RPC读取':'备用公共RPC读取',async()=>{
@@ -32,23 +32,43 @@ export async function inspect(clients){
  })));
  requireThat(states.every(s=>s.balance===states[0].balance&&s.allowance===states[0].allowance&&s.bnb===states[0].bnb),'双节点余额或授权不一致。');return states[0];
 }
+const receiptFingerprint=r=>r&&JSON.stringify([r.transactionHash,r.blockHash,r.blockNumber,r.status,r.gasUsed,r.effectiveGasPrice,r.logs.map(l=>[l.address,l.topics,l.data])]);
 export async function confirmedBlocks(clients,r,{pause=sleep,now=Date.now,timeout=120000}={}){
  const deadline=now()+timeout;
  for(;;){
-  const blocks=await Promise.all(clients.map(c=>c.getBlock({blockNumber:BigInt(r.blockNumber)})));
-  requireThat(blocks.every(b=>equal(b.hash,r.blockHash)&&b.timestamp===blocks[0].timestamp),'交易区块不一致，停止核验。');
-  const heads=await Promise.all(clients.map(c=>c.getBlockNumber({cacheTime:0})));
-  if(heads.every(h=>h-BigInt(r.blockNumber)+1n>=12n))return blocks;
-  requireThat(now()<deadline,'等待双节点12确认超时；已保存交易哈希，请稍后继续。');
+  try{
+   const blocks=await Promise.all(clients.map(c=>c.getBlock({blockNumber:BigInt(r.blockNumber)})));
+   requireThat(blocks.every(b=>equal(b.hash,r.blockHash)&&b.timestamp===blocks[0].timestamp),'交易区块不一致，停止核验。');
+   const heads=await Promise.all(clients.map(c=>c.getBlockNumber({cacheTime:0})));
+   if(heads.every(h=>h-BigInt(r.blockNumber)+1n>=12n))return blocks;
+  }catch(e){if(e instanceof Stop)throw e;}
+  requireThat(now()<deadline,'等待双节点12确认超时；交易哈希已保存，禁止当成未发放重新转账。');
   await pause(3000);
  }
 }
-async function reconcile(clients,j,save){
+export async function waitConfirmedReceipts(clients,hash,{pause=sleep,now=Date.now,timeout=300000}={}){
+ const deadline=now()+timeout;
+ for(;;){
+  try{
+   const receipts=await Promise.all(clients.map(c=>c.request({method:'eth_getTransactionReceipt',params:[hash]})));
+   if(receipts.every(Boolean)){
+    requireThat(receipts.every(r=>equal(r.transactionHash,hash)),'回执哈希不符，停止核验。');
+    requireThat(receipts.every(r=>receiptFingerprint(r)===receiptFingerprint(receipts[0])),'双节点回执不一致，停止核验。');
+    await confirmedBlocks(clients,receipts[0],{pause,now,timeout:Math.max(0,deadline-now())});
+    return receipts;
+   }
+  }catch(e){if(e instanceof Stop)throw e;}
+  requireThat(now()<deadline,'回执确认超时；交易哈希已保存，恢复时先核对链上结果，禁止重复发放。');
+  await pause(3000);
+ }
+}
+export async function reconcile(clients,j,save){
  await groups(j.entries,async e=>{
   if(!e.hash)return;
-  const rs=await Promise.all(clients.map(c=>c.request({method:'eth_getTransactionReceipt',params:[e.hash]})));
+  let rs=await retry(()=>Promise.all(clients.map(c=>c.request({method:'eth_getTransactionReceipt',params:[e.hash]}))));
   if(rs.every(r=>!r)){requireThat(!e.settled,'已确认回执暂不可用。');return;}
-  const fp=r=>r&&JSON.stringify([r.transactionHash,r.blockHash,r.blockNumber,r.status,r.gasUsed,r.effectiveGasPrice,r.logs.map(l=>[l.address,l.topics,l.data])]);
+  if(rs.some(r=>!r)&&!e.settled)rs=await waitConfirmedReceipts(clients,e.hash);
+  const fp=receiptFingerprint;
   requireThat(rs[0]&&rs[1]&&fp(rs[0])===fp(rs[1]),'双节点回执不一致。');
   const r=rs[0],t=e.transaction;
   const txs=await Promise.all(clients.map(c=>c.request({method:'eth_getTransactionByHash',params:[e.hash]})));
@@ -111,7 +131,7 @@ export async function main(env=process.env){
  if(j.entries.some(e=>!e.settled&&e.hash)){
   const e=j.entries.find(e=>!e.settled);
   const known=await clients[0].request({method:'eth_getTransactionByHash',params:[e.hash]});
-  if(known){requireThat(execute,'已保存交易尚待确认，请稍后查看。');await clients[0].waitForTransactionReceipt({hash:e.hash,confirmations:12,timeout:300000});await retry(()=>reconcile(clients,j,store.save));}
+  if(known){requireThat(execute,'已保存交易尚待确认，请稍后查看。');await waitConfirmedReceipts(clients,e.hash);await retry(()=>reconcile(clients,j,store.save));}
  }
  await nonceCheck(clients,j);await retry(()=>mappings(clients,j));
  state=await retry(()=>inspect(clients));
@@ -143,11 +163,11 @@ export async function main(env=process.env){
   const raw=await account.signTransaction(tx);
   const hash=await persistThenBroadcast({journal:j,entry:e,raw,save:store.save,broadcast:serializedTransaction=>clients[0].sendRawTransaction({serializedTransaction})});
   console.log('已广播 '+e.kind+' '+hash);
-  await clients[0].waitForTransactionReceipt({hash,confirmations:12,timeout:300000});
+  await waitConfirmedReceipts(clients,hash);
   await retry(()=>reconcile(clients,j,store.save));await retry(()=>mappings(clients,j));
   if(e.kind==='send'){if(completed(j)===BATCHES){requireThat((await retry(()=>inspect(clients))).allowance===0n,'最后一批后授权额度未清零。');j.active=false;await store.save(j);}report(j);return;}
  }
  throw new Stop('本步骤操作数超限，保留记录。');
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e instanceof Stop?e.message:'节点或检查点操作失败，已保留记录；不输出密钥或RPC地址。');process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(async e=>{try{await guarded('任务执行',async()=>{throw e;});}catch(safe){console.error(safe.message);}process.exitCode=1;});
 
