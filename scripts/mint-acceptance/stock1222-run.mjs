@@ -9,9 +9,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export async function guarded(label,fn){
  try{return await fn();}catch(e){
   if(e instanceof Stop)throw e;
-  const kind=String(e?.name||'Error').replace(/[^A-Za-z0-9_-]/g,'').slice(0,50);
-  const status=Number(e?.status||e?.cause?.status)||0;
-  throw new Stop(label+'失败（'+kind+(status?', HTTP '+status:'')+'）；没有广播新交易。');
+  const chain=[];let cur=e;
+  for(let i=0;cur&&i<8;i++,cur=cur.cause){
+   const kind=String(cur.name||'Error').replace(/[^A-Za-z0-9_-]/g,'').slice(0,50);
+   const status=Number(cur.status)||0,code=Number(cur.code)||0;
+   chain.push(kind+(status?':HTTP'+status:'')+(code?':code'+code:''));
+  }
+  throw new Stop(label+'失败（'+chain.join(' > ')+'）；没有广播新交易。');
  }
 }
 async function retry(fn){for(let i=0;i<3;i++){try{return await fn();}catch(e){if(e instanceof Stop||i===2)throw e;await sleep(1500);}}}
