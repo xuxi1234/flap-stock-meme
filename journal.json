@@ -10,7 +10,7 @@
     {
       "kind": "reset",
       "amount": "0",
-      "settled": false,
+      "settled": true,
       "transaction": {
         "to": "0x4b112e1ed0c0cb332d2b39e5dae3bba882f67777",
         "value": "0",
@@ -20,7 +20,11 @@
         "gas": "51879",
         "gasPrice": "60000000"
       },
-      "hash": "0x7b15d2c9590bb80805a80139938197dbc299aaf664553ce0be31eb269dac1675"
+      "hash": "0x7b15d2c9590bb80805a80139938197dbc299aaf664553ce0be31eb269dac1675",
+      "verifiedAt": 1797955529,
+      "success": true,
+      "confirmedAt": 1797955521,
+      "feeWei": "1617840000000"
     }
   ]
 }
