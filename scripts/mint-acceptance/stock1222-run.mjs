@@ -3,6 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {createPublicClient,http,formatEther} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
 import {bsc} from 'viem/chains';
+import {limitedFetch} from './stock1222-backoff.mjs';
 import {Stop,requireThat,equal,ACCOUNT,TOKEN,DISTRIBUTOR,AMOUNT,TOTAL,CONFIRM,BATCHES,plan,artifact,erc20,callFor,completed,dueAt,next,validate,deliveries,persistThenBroadcast,batchId} from './stock1222-core.mjs';
 import {githubApi,openGitHubStore,REPOSITORY} from './stock1222-store.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -96,7 +97,7 @@ export async function main(env=process.env){
  }
  const url=env.FLAP_BSC_RPC_URL;
  requireThat(url&&new URL(url).protocol==='https:'&&new URL(url).hostname==='bnb-mainnet.g.alchemy.com','缺少已配置的付费RPC。');
- const clients=[url,'https://bsc-dataseed1.defibit.io'].map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:2})}));
+ const clients=[url,'https://bsc-dataseed1.defibit.io'].map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:0,fetchFn:limitedFetch({onLimit:({attempt,delay})=>console.log('RPC限流退避：第'+attempt+'次，等待'+delay+'毫秒。')})})}));
  const api=githubApi(env.GITHUB_TOKEN),store=await guarded('GitHub检查点读取',()=>openGitHubStore({api,readOnly:!execute,reportDirectory:env.STOCK1222_REPORT_DIR}));
  const j=store.journal;
  // The shared workflow concurrency lock serializes wallet use with previous campaigns.
