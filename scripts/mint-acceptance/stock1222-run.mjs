@@ -6,15 +6,23 @@ import {bsc} from 'viem/chains';
 import {Stop,requireThat,equal,ACCOUNT,TOKEN,DISTRIBUTOR,AMOUNT,TOTAL,CONFIRM,BATCHES,plan,artifact,erc20,callFor,completed,dueAt,next,validate,deliveries,persistThenBroadcast,batchId} from './stock1222-core.mjs';
 import {githubApi,openGitHubStore,REPOSITORY} from './stock1222-store.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+export async function guarded(label,fn){
+ try{return await fn();}catch(e){
+  if(e instanceof Stop)throw e;
+  const kind=String(e?.name||'Error').replace(/[^A-Za-z0-9_-]/g,'').slice(0,50);
+  const status=Number(e?.status||e?.cause?.status)||0;
+  throw new Stop(label+'失败（'+kind+(status?', HTTP '+status:'')+'）；没有广播新交易。');
+ }
+}
 async function retry(fn){for(let i=0;i<3;i++){try{return await fn();}catch(e){if(e instanceof Stop||i===2)throw e;await sleep(1500);}}}
 const groups=async(items,fn)=>{const out=[];for(let i=0;i<items.length;i+=4)out.push(...await Promise.all(items.slice(i,i+4).map(fn)));return out;};
 const read=(c,f,args=[])=>c.readContract({address:TOKEN,abi:erc20,functionName:f,args});
 export async function inspect(clients){
- const states=await Promise.all(clients.map(async c=>{
+ const states=await Promise.all(clients.map(async(c,index)=>guarded(index===0?'付费RPC读取':'备用RPC读取',async()=>{
   const [chain,code,decimals,balance,allowance,bnb]=await Promise.all([c.getChainId(),c.getCode({address:DISTRIBUTOR}),read(c,'decimals'),read(c,'balanceOf',[ACCOUNT]),read(c,'allowance',[ACCOUNT,DISTRIBUTOR]),c.getBalance({address:ACCOUNT})]);
   requireThat(chain===56&&equal(code,artifact.runtime)&&decimals===18,'网络、分发合约或代币精度不符。');
   return {balance,allowance,bnb};
- }));
+ })));
  requireThat(states.every(s=>s.balance===states[0].balance&&s.allowance===states[0].allowance&&s.bnb===states[0].bnb),'双节点余额或授权不一致。');return states[0];
 }
 export async function confirmedBlocks(clients,r,{pause=sleep,now=Date.now,timeout=120000}={}){
@@ -85,7 +93,7 @@ export async function main(env=process.env){
  const url=env.FLAP_BSC_RPC_URL;
  requireThat(url&&new URL(url).protocol==='https:'&&new URL(url).hostname==='bnb-mainnet.g.alchemy.com','缺少已配置的付费RPC。');
  const clients=[url,'https://bsc-dataseed1.defibit.io'].map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:2})}));
- const api=githubApi(env.GITHUB_TOKEN),store=await openGitHubStore({api,readOnly:!execute,reportDirectory:env.STOCK1222_REPORT_DIR});
+ const api=githubApi(env.GITHUB_TOKEN),store=await guarded('GitHub检查点读取',()=>openGitHubStore({api,readOnly:!execute,reportDirectory:env.STOCK1222_REPORT_DIR}));
  const j=store.journal;
  // The shared workflow concurrency lock serializes wallet use with previous campaigns.
  let state=await retry(()=>inspect(clients));
