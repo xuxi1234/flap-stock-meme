@@ -92,3 +92,12 @@ test('RPC error diagnostics never include credential-bearing error messages',asy
  const err=Object.assign(new Error('https://secret.invalid/private-key'),{code:429});
  await assert.rejects(guarded('付费RPC读取',async()=>{throw err}),e=>!e.message.includes('private-key')&&!e.message.includes('secret.invalid')&&e.message.includes('429'));
 });
+
+test('two independent public BSC endpoints require no paid RPC secret',async()=>{
+ const {PUBLIC_RPCS}=await import('./stock1222-run.mjs');
+ assert.equal(PUBLIC_RPCS.length,2);assert.notEqual(new URL(PUBLIC_RPCS[0]).hostname,new URL(PUBLIC_RPCS[1]).hostname);
+ assert.ok(PUBLIC_RPCS.every(u=>new URL(u).protocol==='https:'&&!new URL(u).search&&!new URL(u).username&&!new URL(u).password));
+ const fs=await import('node:fs');
+ const source=fs.readFileSync(new URL('./stock1222-run.mjs',import.meta.url),'utf8');
+ assert.ok(!source.includes('FLAP_BSC_RPC_URL'));assert.ok(!source.includes('alchemy.com'));
+});

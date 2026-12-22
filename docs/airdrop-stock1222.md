@@ -15,4 +15,4 @@ Prepared only: the owner must manually activate the workflow.
 - Persistent journal: `automation/airdrop-stock1222-ledger/journal.json`. Never delete or reset this branch; resume uses the same batch IDs and saved transaction hashes.
 - Wallet concurrency group: `flap-mint-acceptance-bsc56-79f8`, queue enabled, no cancellation of running tasks. Cooperating legacy workflows with the same group serialize wallet access.
 - No aggregate gas budget; each transaction still requires enough BNB. A failed transaction or inconsistent state stops execution and preserves its checkpoint for investigation/resumption.
-- Existing Secrets: FLAP_MINT_PRIVATE_KEY and FLAP_BSC_RPC_URL. Private keys and signed raw transactions are never published.
+- Existing Secret: FLAP_MINT_PRIVATE_KEY only. RPC now uses two credential-free public BSC endpoints (BNB Chain and PublicNode); FLAP_BSC_RPC_URL is not read. Throttling and bounded read-only 429 backoff remain enabled. Private keys and signed raw transactions are never published.

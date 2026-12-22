@@ -22,8 +22,10 @@ export async function guarded(label,fn){
 async function retry(fn){for(let i=0;i<3;i++){try{return await fn();}catch(e){if(e instanceof Stop||i===2)throw e;await sleep(1500);}}}
 const groups=async(items,fn)=>{const out=[];for(let i=0;i<items.length;i+=4)out.push(...await Promise.all(items.slice(i,i+4).map(fn)));return out;};
 const read=(c,f,args=[])=>c.readContract({address:TOKEN,abi:erc20,functionName:f,args});
+export const PUBLIC_RPCS=Object.freeze(['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com']);
+export const createRpcClients=()=>PUBLIC_RPCS.map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:0,fetchFn:limitedFetch({onLimit:({attempt,delay})=>console.log('公共RPC限流退避：第'+attempt+'次，等待'+delay+'毫秒。')})})}));
 export async function inspect(clients){
- const states=await Promise.all(clients.map(async(c,index)=>guarded(index===0?'付费RPC读取':'备用RPC读取',async()=>{
+ const states=await Promise.all(clients.map(async(c,index)=>guarded(index===0?'主公共RPC读取':'备用公共RPC读取',async()=>{
   const [chain,code,decimals,balance,allowance,bnb]=await Promise.all([c.getChainId(),c.getCode({address:DISTRIBUTOR}),read(c,'decimals'),read(c,'balanceOf',[ACCOUNT]),read(c,'allowance',[ACCOUNT,DISTRIBUTOR]),c.getBalance({address:ACCOUNT})]);
   requireThat(chain===56&&equal(code,artifact.runtime)&&decimals===18,'网络、分发合约或代币精度不符。');
   return {balance,allowance,bnb};
@@ -95,9 +97,7 @@ export async function main(env=process.env){
   requireThat(equal(checkAccount.address,ACCOUNT),'FLAP_MINT_PRIVATE_KEY钱包Secret与指定地址不匹配。');
   console.log('指定钱包Secret地址核验通过：'+ACCOUNT);
  }
- const url=env.FLAP_BSC_RPC_URL;
- requireThat(url&&new URL(url).protocol==='https:'&&new URL(url).hostname==='bnb-mainnet.g.alchemy.com','缺少已配置的付费RPC。');
- const clients=[url,'https://bsc-dataseed1.defibit.io'].map(u=>createPublicClient({chain:bsc,transport:http(u,{timeout:25000,retryCount:0,fetchFn:limitedFetch({onLimit:({attempt,delay})=>console.log('RPC限流退避：第'+attempt+'次，等待'+delay+'毫秒。')})})}));
+ const clients=createRpcClients();
  const api=githubApi(env.GITHUB_TOKEN),store=await guarded('GitHub检查点读取',()=>openGitHubStore({api,readOnly:!execute,reportDirectory:env.STOCK1222_REPORT_DIR}));
  const j=store.journal;
  // The shared workflow concurrency lock serializes wallet use with previous campaigns.

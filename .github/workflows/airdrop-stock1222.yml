@@ -53,7 +53,6 @@ jobs:
       - run: node scripts/mint-acceptance/stock1222-run.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FLAP_BSC_RPC_URL: ${{ secrets.FLAP_BSC_RPC_URL }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
           STOCK1222_REPORT_DIR: ${{ runner.temp }}/stock1222-check
       # The GitHub ledger is the durable checkpoint; report upload must not stop subsequent batches.
@@ -88,7 +87,6 @@ jobs:
       - run: node scripts/mint-acceptance/stock1222-run.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FLAP_BSC_RPC_URL: ${{ secrets.FLAP_BSC_RPC_URL }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
           STOCK1222_EXECUTE: 'true'
           STOCK1222_CONFIRM: stock1222:0.1:100:3600seconds
