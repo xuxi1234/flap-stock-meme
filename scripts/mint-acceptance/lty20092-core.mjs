@@ -61,22 +61,31 @@ export function deliveries(e,logs){
  requireThat(ds.length===plan[e.batch].length&&bs.length===1,'空投事件数量不符。');
  const same=a=>equal(a.sender,ACCOUNT)&&equal(a.token,TOKEN)&&equal(a.batchId,batchId(e.batch));
  requireThat(same(bs[0].args)&&bs[0].args.count===BigInt(ds.length)&&bs[0].args.total===BigInt(ds.length)*AMOUNT,'汇总事件不符。');
- // Batch 15 was independently verified on-chain: the Infinity Vault received 0.97
- // and the token contract received the 0.03 tax. Accept only this exact receipt,
- // preserving the actual amount. All other recipients and transactions remain strict.
- return ds.map((x,i)=>{
+ const tax=AMOUNT*3n/100n;
+ const booked=ds.map((x,i)=>{
   const a=x.args;
   requireThat(same(a)&&equal(a.recipient,plan[e.batch][i])&&a.requested===AMOUNT,'逐地址发放对象或发送额不符。');
-  const verifiedTax=e.batch===14
-   && equal(e.hash,'0xcfff5b9dc4a788fd25c0a00b375f78fc1ac0a3144ed33fe89a999a480a5ee746')
-   && equal(a.recipient,'0x238a358808379702088667322f80ac48bad5e6c4')
-   && a.received===97n*10n**16n;
-  requireThat(a.received===AMOUNT||verifiedTax,`第 ${e.batch+1} 批地址 ${a.recipient} 实收 ${a.received}（最小单位），与计划不符，保留交易核验，禁止重发。`);
+  requireThat(a.received===AMOUNT||a.received===AMOUNT-tax,`第 ${e.batch+1} 批地址 ${a.recipient} 实收 ${a.received}（最小单位），非全额或 3% 税后金额，禁止重发。`);
   return {address:a.recipient,received:a.received.toString()};
  });
+ const taxed=booked.filter(r=>BigInt(r.received)!==AMOUNT);
+ if(taxed.length){
+  // A Delivered event alone is insufficient to accept a shortfall. Reconcile
+  // the actual token Transfers to every recipient and the token tax collector.
+  const transferAbi=parseAbi(['event Transfer(address indexed from,address indexed to,uint256 value)']);
+  const transferTopic=keccak256(toHex('Transfer(address,address,uint256)'));
+  const outgoing=new Map();
+  for(const log of logs){
+   if(!equal(log.address,TOKEN)||!equal(log.topics[0],transferTopic))continue;
+   const {args}=decodeEventLog({abi:transferAbi,data:log.data,topics:log.topics,strict:true});
+   if(!equal(args.from,ACCOUNT))continue;
+   const to=args.to.toLowerCase();
+   outgoing.set(to,(outgoing.get(to)??0n)+args.value);
+  }
+  requireThat(outgoing.size===booked.length+1
+   && outgoing.get(TOKEN)===BigInt(taxed.length)*tax
+   && booked.every(r=>outgoing.get(r.address.toLowerCase())===BigInt(r.received)),
+   `第 ${e.batch+1} 批代币到账或税款流水不匹配，禁止重发。`);
+ }
+ return booked;
 }
-export async function persistThenBroadcast({journal,entry,raw,save,broadcast}){
- const hash=keccak256(raw);requireThat(!entry.hash||equal(entry.hash,hash),'恢复交易签名不一致。');entry.hash=hash;await save(journal);
- requireThat(equal(await broadcast(raw),hash),'广播返回哈希不一致。');return hash;
-}
-
