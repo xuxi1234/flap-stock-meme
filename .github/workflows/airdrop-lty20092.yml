@@ -1,0 +1,70 @@
+name: 领头羊空投｜20092 地址
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: check 只读检查；send 从断点启动或续跑
+        type: choice
+        options: [check, send]
+        default: check
+      confirm:
+        description: 确认 20092 个地址各发 1 枚领头羊，并授权下面的 Gas 上限
+        type: boolean
+        default: false
+      gas_budget_bnb:
+        description: 执行全程 Gas 最高 BNB（例如 0.08；只是示例，不是费用报价；续跑须保持相同）
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: flap-mint-acceptance-bsc56-79f8
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node --test scripts/mint-acceptance/lty20092-test.mjs
+      - name: Check balance, signer address and journal without signing
+        run: node scripts/mint-acceptance/lty20092-run.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+  execute:
+    needs: check
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
+    name: 批量发送段 ${{ matrix.slot }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        slot: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 285
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - name: Confirmed manual send
+        run: node scripts/mint-acceptance/lty20092-run.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+          LTY20092_EXECUTE: 'true'
+          LTY20092_CONFIRM: 'lty20092:1:200:300seconds'
+          LTY20092_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
