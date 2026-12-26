@@ -3004,11 +3004,7 @@
       }
     }
   ],
-  "batch": {
-    "start": 0,
-    "end": 200,
-    "startedAt": 1798291863928
-  },
+  "batch": null,
   "halted": null,
   "lastBatchStarted": 1798291863928
 }
