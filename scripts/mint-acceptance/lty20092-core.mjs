@@ -9,13 +9,14 @@ export const ACCOUNT='0x74a7d3198905c3b4ba53574c2dffef3aa4e569aa';
 export const TOKEN='0xe6013abc2afedfa1846af1efe3ee4dbe63047777';
 export const DISTRIBUTOR='0x369890cb7a233be14d33fd4265b26afadce00bc0';
 export const SOURCE_SHA='4d79b13eca3e99968b07d32cd9f9973df841150efbe91fd9914b946801bd50c2';
-export const AMOUNT=10n**18n,INTERVAL=300,BATCHES=101,TOTAL=20092n*AMOUNT;
-export const CONFIRM='lty20092:1:200:300seconds';
+export const AMOUNT=10n**18n,INTERVAL=120,BATCHES=101,TOTAL=20092n*AMOUNT;
+export const CONFIRM='lty20092:1:200:120seconds';
 const source=Buffer.from(fs.readFileSync(new URL('./data/lty20092-addresses.b64',import.meta.url),'utf8').trim(),'base64');
 requireThat(source.length===20092*20&&createHash('sha256').update(source).digest('hex')===SOURCE_SHA,'固定名单长度或哈希不符。');
 export const addresses=Array.from({length:20092},(_,i)=>'0x'+source.subarray(i*20,(i+1)*20).toString('hex'));
 requireThat(new Set(addresses).size===20092&&addresses.every(a=>isAddress(a)&&![ACCOUNT,TOKEN,DISTRIBUTOR,'0x'+'0'.repeat(40)].some(b=>equal(a,b))),'名单无效。');
 export const plan=Array.from({length:BATCHES},(_,i)=>addresses.slice(i*200,(i+1)*200));
+// Immutable campaign namespace: preserve all existing on-chain batch IDs and the journal.
 export const ID=keccak256(toHex('lty20092:56:'+TOKEN+':'+ACCOUNT+':'+SOURCE_SHA+':1:200:300:v1'));
 export const batchId=i=>{requireThat(Number.isInteger(i)&&i>=0&&i<BATCHES,'批次无效。');return keccak256(toHex(ID+':'+i));};
 export const artifact=JSON.parse(fs.readFileSync(new URL('../../src/airdrop/distributor.json',import.meta.url)));

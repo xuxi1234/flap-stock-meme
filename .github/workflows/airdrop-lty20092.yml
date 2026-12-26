@@ -1,4 +1,4 @@
-name: 领头羊空投｜20092 地址
+name: 领头羊空投｜20092 地址·每批间隔至少2分钟
 on:
   workflow_dispatch:
     inputs:
@@ -66,5 +66,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
           LTY20092_EXECUTE: 'true'
-          LTY20092_CONFIRM: 'lty20092:1:200:300seconds'
+          LTY20092_CONFIRM: 'lty20092:1:200:120seconds'
           LTY20092_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
