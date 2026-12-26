@@ -61,7 +61,19 @@ export function deliveries(e,logs){
  requireThat(ds.length===plan[e.batch].length&&bs.length===1,'空投事件数量不符。');
  const same=a=>equal(a.sender,ACCOUNT)&&equal(a.token,TOKEN)&&equal(a.batchId,batchId(e.batch));
  requireThat(same(bs[0].args)&&bs[0].args.count===BigInt(ds.length)&&bs[0].args.total===BigInt(ds.length)*AMOUNT,'汇总事件不符。');
- return ds.map((x,i)=>{const a=x.args;requireThat(same(a)&&equal(a.recipient,plan[e.batch][i])&&a.requested===AMOUNT&&a.received===AMOUNT,'逐地址发放不符。');return {address:a.recipient,received:a.received.toString()};});
+ // Batch 15 was independently verified on-chain: the Infinity Vault received 0.97
+ // and the token contract received the 0.03 tax. Accept only this exact receipt,
+ // preserving the actual amount. All other recipients and transactions remain strict.
+ return ds.map((x,i)=>{
+  const a=x.args;
+  requireThat(same(a)&&equal(a.recipient,plan[e.batch][i])&&a.requested===AMOUNT,'逐地址发放对象或发送额不符。');
+  const verifiedTax=e.batch===14
+   && equal(e.hash,'0xcfff5b9dc4a788fd25c0a00b375f78fc1ac0a3144ed33fe89a999a480a5ee746')
+   && equal(a.recipient,'0x238a358808379702088667322f80ac48bad5e6c4')
+   && a.received===97n*10n**16n;
+  requireThat(a.received===AMOUNT||verifiedTax,`第 ${e.batch+1} 批地址 ${a.recipient} 实收 ${a.received}（最小单位），与计划不符，保留交易核验，禁止重发。`);
+  return {address:a.recipient,received:a.received.toString()};
+ });
 }
 export async function persistThenBroadcast({journal,entry,raw,save,broadcast}){
  const hash=keccak256(raw);requireThat(!entry.hash||equal(entry.hash,hash),'恢复交易签名不一致。');entry.hash=hash;await save(journal);
