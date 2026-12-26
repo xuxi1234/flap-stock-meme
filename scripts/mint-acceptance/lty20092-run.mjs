@@ -149,7 +149,7 @@ export async function main(env=process.env){
  j.gasBudget=budget.toString();j.active=true;await store.save(j);
  const chainNow=async()=>Math.min(...(await Promise.all(clients.map(c=>c.getBlock()))).map(b=>Number(b.timestamp)));
  const deadline=Date.now()+80*60*1000;
- while(await chainNow()<dueAt(j)){requireThat(Date.now()<deadline,'等待到期超时。');console.log('等待至少5分钟间隔，目标UTC '+new Date(dueAt(j)*1000).toISOString());await sleep(15000);}
+ while(await chainNow()<dueAt(j)){requireThat(Date.now()<deadline,'等待到期超时。');console.log('等待至少2分钟间隔，目标UTC '+new Date(dueAt(j)*1000).toISOString());await sleep(5000);}
  let key=(env.FLAP_MINT_PRIVATE_KEY||'').trim();delete env.FLAP_MINT_PRIVATE_KEY;if(!key.startsWith('0x'))key='0x'+key;
  requireThat(/^0x[0-9a-fA-F]{64}$/.test(key),'缺少有效钱包Secret。');
  const account=privateKeyToAccount(key);key='';requireThat(equal(account.address,ACCOUNT),'钱包Secret地址不匹配。');
