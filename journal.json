@@ -6,6 +6,21 @@
   "sourceSha": "761cd2b831f1b3cb0d0bccfd816e1faad404490c498ea3285f839c489e00bc6a",
   "active": true,
   "baseNonce": 2406,
-  "entries": [],
+  "entries": [
+    {
+      "kind": "approve",
+      "amount": "625000000000000000000",
+      "settled": false,
+      "transaction": {
+        "to": "0xe6013abc2afedfa1846af1efe3ee4dbe63047777",
+        "value": "0",
+        "chainId": 56,
+        "type": "legacy",
+        "nonce": 2406,
+        "gas": "74136",
+        "gasPrice": "60000000"
+      }
+    }
+  ],
   "gasBudget": "10000000000000000"
 }
