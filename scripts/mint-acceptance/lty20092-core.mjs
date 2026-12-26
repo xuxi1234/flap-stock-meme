@@ -89,3 +89,8 @@ export function deliveries(e,logs){
  }
  return booked;
 }
+export async function persistThenBroadcast({journal,entry,raw,save,broadcast}){
+ const hash=keccak256(raw);requireThat(!entry.hash||equal(entry.hash,hash),'恢复交易签名不一致。');entry.hash=hash;await save(journal);
+ requireThat(equal(await broadcast(raw),hash),'广播返回哈希不一致。');return hash;
+}
+

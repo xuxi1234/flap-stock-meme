@@ -65,3 +65,19 @@ test('future batches can have multiple verified 3% taxes but reject unsupported 
  const invalid=logs.slice();invalid[1]=transfer(plan[batch][0],AMOUNT,plan[batch][1]);
  assert.throws(()=>deliveries(entry,invalid));
 });
+
+test('the actual workflow entry module loads with the bookkeeping and broadcast exports',async()=>{
+ const runner=await import('./lty20092-run.mjs');
+ assert.equal(typeof runner.main,'function');
+ assert.equal(runner.executionAllowed({}),false);
+});
+test('journal persist succeeds before synthetic broadcast and failed persist prevents broadcast',async()=>{
+ const {persistThenBroadcast}=await import('./lty20092-core.mjs');
+ const entry={}, journal={entries:[entry]},raw='0x1234',order=[];
+ const hash=await persistThenBroadcast({journal,entry,raw,save:async j=>{
+  assert.equal(j,journal);assert.match(entry.hash,/^0x[0-9a-f]{64}$/);order.push('save');
+ },broadcast:async v=>{assert.equal(v,raw);order.push('broadcast');return entry.hash;}});
+ assert.equal(hash,entry.hash);
+ assert.deepEqual(order,['save','broadcast']);
+ await assert.rejects(persistThenBroadcast({journal,entry,raw,save:async()=>{throw new Error('write failed');},broadcast:async()=>assert.fail('broadcast must not run')}),/write failed/);
+});
