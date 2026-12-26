@@ -1,0 +1,70 @@
+name: 领头羊空投 470 地址
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check 只读校验；send 开始或继续发放
+        type: choice
+        default: check
+        options: [check, send]
+      confirm:
+        description: 确认向名单 470 个地址各发 1 枚，只使用本入口
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flap-mint-acceptance-bsc56-79f8
+  cancel-in-progress: false
+
+jobs:
+  airdrop:
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'check' || (inputs.mode == 'send' && inputs.confirm == true))
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xuxi1234/lingtouyang-airdrop-20261226
+          ref: refs/heads/main
+          path: _lty_source
+          persist-credentials: false
+      - name: Confirm source and reserve the dedicated journal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C _lty_source rev-parse HEAD)" = 8801ac52a48c04a5a982c02080b0991c5c90f4d9
+          test ! -e _lty_source/state.json
+          git fetch --no-tags origin refs/heads/automation/lingtouyang-20261226-ledger
+          git worktree add --detach "$RUNNER_TEMP/lty-ledger" FETCH_HEAD
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp scripts/mint-acceptance/lingtouyang-20261226-run.mjs _lty_source/scripts/airdrop.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify bundled checks
+        working-directory: _lty_source
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          node --check scripts/airdrop.mjs
+      - name: Check wallet and token or run explicitly approved send
+        working-directory: _lty_source
+        env:
+          PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LEDGER_DIR="$RUNNER_TEMP/lty-ledger"
+          if [ "$MODE" = send ]; then
+            npm run send
+          else
+            npm run check
+          fi
