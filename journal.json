@@ -12413,6 +12413,20 @@
       "success": true,
       "confirmedAt": 1798414012,
       "feeWei": "161880120000000"
+    },
+    {
+      "kind": "send",
+      "batch": 652,
+      "settled": false,
+      "transaction": {
+        "to": "0x369890cb7a233be14d33fd4265b26afadce00bc0",
+        "value": "0",
+        "chainId": 56,
+        "type": "legacy",
+        "nonce": 3065,
+        "gas": "3559897",
+        "gasPrice": "60000000"
+      }
     }
   ],
   "gasBudget": "200000000000000000"
