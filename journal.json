@@ -8740,7 +8740,8 @@
         "nonce": 2871,
         "gas": "3559629",
         "gasPrice": "60000000"
-      }
+      },
+      "hash": "0x33f9ab5a8a9b3b0121edad4ca54b14ddf2927cb0a01b0079b2dcc6a58874dc8a"
     }
   ],
   "gasBudget": "200000000000000000"
