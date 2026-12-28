@@ -13975,7 +13975,7 @@
     {
       "kind": "send",
       "batch": 734,
-      "settled": false,
+      "settled": true,
       "transaction": {
         "to": "0x369890cb7a233be14d33fd4265b26afadce00bc0",
         "value": "0",
@@ -13985,7 +13985,11 @@
         "gas": "3559865",
         "gasPrice": "60000000"
       },
-      "hash": "0x07fcae6e9ef00ec4dfeddfb3b3a44ad76432d1c16c46a2434c759605ecf9cde7"
+      "hash": "0x07fcae6e9ef00ec4dfeddfb3b3a44ad76432d1c16c46a2434c759605ecf9cde7",
+      "verifiedAt": 1798425836,
+      "success": true,
+      "confirmedAt": 1798425825,
+      "feeWei": "161878680000000"
     }
   ],
   "gasBudget": "200000000000000000"
