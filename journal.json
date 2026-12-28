@@ -38,7 +38,8 @@
         "nonce": 3306,
         "gas": "3559865",
         "gasPrice": "60000000"
-      }
+      },
+      "hash": "0xb8d8aa38de1f0c65f9a83ee9904621ec4d6a59c8e396b10ce6ef28d618ccda5d"
     }
   ],
   "gasBudget": "50000000000000000"
