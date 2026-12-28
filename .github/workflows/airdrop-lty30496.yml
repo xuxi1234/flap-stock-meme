@@ -1,4 +1,4 @@
-name: 领头羊空投｜30496 地址，每批50个·每批间隔至少5分钟
+name: 领头羊空投｜30496 地址，每批10个·每批间隔至少3分钟
 on:
   workflow_dispatch:
     inputs:
@@ -34,11 +34,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
-      - run: node --test scripts/mint-acceptance/lty30496-test.mjs scripts/mint-acceptance/lty30496-funding-test.mjs
+      - run: node --test scripts/mint-acceptance/lty30496-ten-test.mjs scripts/mint-acceptance/lty30496-ten-funding-test.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
       - name: Check balance, signer address and journal without signing
-        run: node scripts/mint-acceptance/lty30496-run.mjs
+        run: node scripts/mint-acceptance/lty30496-ten-run.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -51,9 +51,9 @@ jobs:
       fail-fast: true
       max-parallel: 1
       matrix:
-        slot: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+        slot: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
     runs-on: ubuntu-latest
-    timeout-minutes: 190
+    timeout-minutes: 330
     permissions:
       contents: write
       actions: read
@@ -66,11 +66,11 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
       - name: Confirmed manual send
-        run: node scripts/mint-acceptance/lty30496-run.mjs
+        run: node scripts/mint-acceptance/lty30496-ten-run.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
           LTY30496_EXECUTE: 'true'
-          LTY30496_CONFIRM: 'lty30496:1:50:300seconds'
+          LTY30496_CONFIRM: 'lty30496:1:10:180seconds'
           LTY30496_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
