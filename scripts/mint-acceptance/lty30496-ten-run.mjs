@@ -1,3 +1,5 @@
+import {expectedNonce,isGapBoundary,verifyStockGap} from './lty30496-stock-gap.mjs';
+import {toFunctionSelector} from 'viem';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createPublicClient,http,formatEther,parseEther} from 'viem';
@@ -92,12 +94,19 @@ async function mappings(clients,j){
   requireThat(flags.every(f=>f===expected),'链上批次与记录不一致；禁止重发。');
  });
 }
-async function nonceCheck(clients,j){
+const gapChecked=new WeakSet();
+export async function nonceCheck(clients,j){
  const pending=j.entries.find(e=>!e.settled);
- const n=pending?pending.transaction.nonce:(j.entries.length?j.entries.at(-1).transaction.nonce+1:j.baseNonce);
+ const prev=j.entries.at(pending?-2:-1);
+ const n=expectedNonce(prev,j.baseNonce);
+ requireThat(!pending||pending.transaction.nonce===n,'待确认交易序号不符。');
  const counts=await Promise.all(clients.map(async c=>Promise.all(['latest','pending'].map(blockTag=>c.getTransactionCount({address:ACCOUNT,blockTag})))));
- if(!pending){const latest=counts[0][0];requireThat(latest===n&&counts.every(([a,b])=>a===latest&&b===latest),'钱包存在未知待处理交易，停止。');return latest;}
- requireThat(counts.every(([a,b])=>a===n&&(b===n||Boolean(pending?.hash)&&b===n+1)),'钱包出现任务外交易或未知待处理交易，停止。');
+ if(!pending)requireThat(counts.every(([a,b])=>a===n&&b===n),'钱包存在未经核对的交易，停止。');
+ else requireThat(counts.every(([a,b])=>a===n&&(b===n||Boolean(pending.hash)&&b===n+1)),'钱包出现未知待处理交易，停止。');
+ if(isGapBoundary(prev)&&!gapChecked.has(clients)){
+  await verifyStockGap(clients,{account:ACCOUNT,stock:'0x4b112e1ed0c0cb332d2b39e5dae3bba882f67777',distributor:DISTRIBUTOR,selector:toFunctionSelector('distribute(address,bytes32,address[],uint256[])'),confirm:confirmedBlocks});
+  gapChecked.add(clients);
+ }
  return n;
 }
 export function executionAllowed(env){
@@ -159,7 +168,7 @@ export async function main(env=process.env){
  console.log('剩余全量 Gas 预留 '+formatEther(fuel)+' BNB；钱包当前 '+formatEther(state.bnb)+' BNB；本轮剩余预算 '+formatEther(budget-gasSpent())+' BNB。');
  if(!execute){const action=next({...j,entries:j.entries.filter(e=>e.settled)},state.allowance);if(action&&!j.entries.some(e=>!e.settled)){await clients[0].estimateGas({account:ACCOUNT,...callFor(action),value:0n});console.log('下一步 '+action.kind+' 只读模拟通过。');}report(j);return;}
 
- if(!j.entries.length)requireThat(state.bnb>=fuel&&fuel<=budget,'余额或预算不足以覆盖全量 Gas 预估，暂不启动。');
+ requireThat(state.bnb>=fuel&&fuel<=budget-gasSpent(),'钱包余额或本轮剩余上限不足以覆盖全量 Gas，暂不续跑。');
  requireThat(gasSpent()<=budget,'已确认Gas超过本次填写的总上限。');
  if(j.gasBudget!==undefined)requireThat(BigInt(j.gasBudget)===budget,'续跑须沿用首次填写的Gas总上限。');
  j.gasBudget=budget.toString();j.active=true;await store.save(j);
