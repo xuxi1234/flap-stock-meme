@@ -1,0 +1,62 @@
+name: 蝴蝶股票空投｜1000 地址·每地址 1 枚
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 只读核对或从断点发放
+        type: choice
+        options: [check, send]
+        default: check
+      confirm:
+        description: 授权固定名单 1000 枚及本轮 Gas 最多 0.01 BNB，不补转账税
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: flap-mint-acceptance-bsc56-79f8
+  cancel-in-progress: false
+  queue: max
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node --test scripts/mint-acceptance/stock1230-tests.mjs
+        env:
+          STOCK1230_LIST_KEY: ${{ secrets.STOCK1230_LIST_KEY }}
+      - run: node scripts/mint-acceptance/stock1230-run.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STOCK1230_LIST_KEY: ${{ secrets.STOCK1230_LIST_KEY }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+  send:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
+    needs: check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node scripts/mint-acceptance/stock1230-run.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STOCK1230_LIST_KEY: ${{ secrets.STOCK1230_LIST_KEY }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+          STOCK1230_EXECUTE: 'true'
+          STOCK1230_CONFIRM: stock1230:1:100:60seconds
