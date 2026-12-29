@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: check 只读检查；send 从断点启动或续跑
+        description: check 只读；reconcile 只补记第347批；send 从断点续跑
         type: choice
-        options: [check, send]
+        options: [check, reconcile, send]
         default: check
       confirm:
         description: 确认向 30496 个地址各发 1 枚领头羊（转账税由合约扣除），并授权 Gas 上限
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.operation != 'reconcile'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
-      - run: node --test scripts/mint-acceptance/lty30496-ten-test.mjs scripts/mint-acceptance/lty30496-ten-funding-test.mjs
+      - run: node --test scripts/mint-acceptance/lty30496-ten-test.mjs scripts/mint-acceptance/lty30496-ten-funding-test.mjs scripts/mint-acceptance/lty30496-stock-gap.test.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
       - name: Check balance, signer address and journal without signing
@@ -43,6 +43,27 @@ jobs:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+  reconcile:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'reconcile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node --test scripts/mint-acceptance/lty30496-stock-gap.test.mjs
+      - name: Record verified receipt only; no signer and no broadcast
+        run: node scripts/mint-acceptance/lty30496-receipt-only.mjs
+        env:
+          LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LTY_RECEIPT_ONLY: 'true'
   execute:
     needs: check
     if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
