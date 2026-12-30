@@ -1,14 +1,14 @@
-name: 领头羊空投｜30496 地址，每批10个·每批间隔至少3分钟
+name: 领头羊空投｜30496 地址，剩余每批200个·每批间隔至少20分钟
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: check 只读；reconcile 只补记第347批；send 从断点续跑
+        description: check 只读核对；send 从已确认7420个地址的断点续跑
         type: choice
-        options: [check, reconcile, send]
+        options: [check, send]
         default: check
       confirm:
-        description: 确认向 30496 个地址各发 1 枚领头羊（转账税由合约扣除），并授权 Gas 上限
+        description: 确认仅向原名单剩余地址各发 1 枚领头羊（转账税由合约扣除），并授权 Gas 上限
         type: boolean
         default: false
       gas_budget_bnb:
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && inputs.operation != 'reconcile'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,36 +34,15 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
-      - run: node --test scripts/mint-acceptance/lty30496-ten-test.mjs scripts/mint-acceptance/lty30496-ten-funding-test.mjs scripts/mint-acceptance/lty30496-stock-gap.test.mjs
+      - run: node --test scripts/mint-acceptance/lty30496-mixed-policy.test.mjs scripts/mint-acceptance/lty30496-mixed-core.test.mjs scripts/mint-acceptance/lty30496-ten-funding-test.mjs scripts/mint-acceptance/lty30496-stock-gap.test.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
       - name: Check balance, signer address and journal without signing
-        run: node scripts/mint-acceptance/lty30496-ten-run.mjs
+        run: node scripts/mint-acceptance/lty30496-mixed-run.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
-  reconcile:
-    if: github.ref == 'refs/heads/main' && inputs.operation == 'reconcile'
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
-      - run: node --test scripts/mint-acceptance/lty30496-stock-gap.test.mjs
-      - name: Record verified receipt only; no signer and no broadcast
-        run: node scripts/mint-acceptance/lty30496-receipt-only.mjs
-        env:
-          LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
-          GITHUB_TOKEN: ${{ github.token }}
-          LTY_RECEIPT_ONLY: 'true'
   execute:
     needs: check
     if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
@@ -72,7 +51,7 @@ jobs:
       fail-fast: true
       max-parallel: 1
       matrix:
-        slot: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+        slot: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
@@ -87,11 +66,11 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
       - name: Confirmed manual send
-        run: node scripts/mint-acceptance/lty30496-ten-run.mjs
+        run: node scripts/mint-acceptance/lty30496-mixed-run.mjs
         env:
           LTY30496_WRAP_KEY: ${{ secrets.LTY2319_LIST_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
           LTY30496_EXECUTE: 'true'
-          LTY30496_CONFIRM: 'lty30496:1:10:180seconds'
+          LTY30496_CONFIRM: 'lty30496:1:200:1200seconds:cutover742'
           LTY30496_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
