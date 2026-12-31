@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "0x60d536569e12955fdf1906f8301dab4d68f1df5bfdb55343251d5925a3a25d78",
+  "account": "0x74a7d3198905c3b4ba53574c2dffef3aa4e569aa",
+  "token": "0xe6013abc2afedfa1846af1efe3ee4dbe63047777",
+  "sourceSha": "9df5d6b0d605f52f6f091177df1ae3f07bdf6c1d75bd9c084689136f995ff4ea",
+  "active": false,
+  "baseNonce": 4286,
+  "entries": []
+}
