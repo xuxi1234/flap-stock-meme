@@ -1,0 +1,77 @@
+name: 领头羊空投｜4727 地址，每批200个·每批间隔至少20分钟
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: check 只读检查；send 从断点启动或续跑
+        type: choice
+        options: [check, send]
+        default: check
+      confirm:
+        description: 确认向 4727 个地址（含销毁地址）各发 1 枚领头羊（转账税由合约扣除），并授权 Gas 上限
+        type: boolean
+        default: false
+      gas_budget_bnb:
+        description: 执行全程 Gas 最高 BNB（固定为 0.025；与暂停轮合计不超0.15；续跑保持相同）
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: flap-mint-acceptance-bsc56-79f8
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node --test scripts/mint-acceptance/lty4727-test.mjs
+        env:
+          LTY4727_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+      - name: Check balance, signer address and journal without signing
+        run: node scripts/mint-acceptance/lty4727-run.mjs
+        env:
+          LTY4727_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+  execute:
+    needs: check
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
+    name: 发送段 ${{ matrix.slot }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        slot: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - name: Confirmed manual send
+        run: node scripts/mint-acceptance/lty4727-run.mjs
+        env:
+          LTY4727_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+          LTY4727_EXECUTE: 'true'
+          LTY4727_CONFIRM: 'lty4727:1:200:1200seconds'
+          LTY4727_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
+
