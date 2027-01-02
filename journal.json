@@ -10,7 +10,7 @@
     {
       "kind": "approve",
       "amount": "8789000000000000000000",
-      "settled": false,
+      "settled": true,
       "transaction": {
         "to": "0xe6013abc2afedfa1846af1efe3ee4dbe63047777",
         "value": "0",
@@ -20,7 +20,11 @@
         "gas": "74152",
         "gasPrice": "60000000"
       },
-      "hash": "0x2232941fc36b67308c3c3197773aae74c41249061a02ffdcbec45dd09b6bd15a"
+      "hash": "0x2232941fc36b67308c3c3197773aae74c41249061a02ffdcbec45dd09b6bd15a",
+      "verifiedAt": 1798858861,
+      "success": true,
+      "confirmedAt": 1798858851,
+      "feeWei": "2937600000000"
     }
   ],
   "gasBudget": "37000000000000000"
