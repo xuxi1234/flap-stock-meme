@@ -1,0 +1,70 @@
+name: 黑洞空投｜随机2000地址，每批200个
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: check 只读检查；send 断点执行
+        type: choice
+        options: [check, send]
+        default: check
+      confirm:
+        description: 确认仅向固定随机2000地址各转出1枚黑洞，Gas累计不得超过0.009 BNB
+        type: boolean
+        default: false
+      gas_budget_bnb:
+        description: 全程Gas上限固定0.009 BNB，续跑保持相同
+        type: string
+        default: '0.009'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: flap-mint-acceptance-bsc56-79f8
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - run: node --test scripts/mint-acceptance/blackhole2000-test.mjs
+        env:
+          BLACKHOLE2000_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+      - name: Read-only preflight and check wallet
+        run: node scripts/mint-acceptance/blackhole2000-run.mjs
+        env:
+          BLACKHOLE2000_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+  execute:
+    needs: check
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'send' && inputs.confirm == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --prefix scripts/mint-acceptance
+      - name: Confirmed manual send
+        run: node scripts/mint-acceptance/blackhole2000-run.mjs
+        env:
+          BLACKHOLE2000_WRAP_KEY: ${{ secrets.LTY2028_LIST_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAP_MINT_PRIVATE_KEY: ${{ secrets.FLAP_MINT_PRIVATE_KEY }}
+          BLACKHOLE2000_EXECUTE: 'true'
+          BLACKHOLE2000_CONFIRM: 'blackhole2000:1:200:60seconds'
+          BLACKHOLE2000_GAS_LIMIT: ${{ inputs.gas_budget_bnb }}
